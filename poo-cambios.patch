@@ -1,0 +1,183 @@
+diff --git a/Gestordeentrega/Gestordeentrega.Application/Contract/IOrderService.cs b/Gestordeentrega/Gestordeentrega.Application/Contract/IOrderService.cs
+index 88be495..94e4059 100644
+--- a/Gestordeentrega/Gestordeentrega.Application/Contract/IOrderService.cs
++++ b/Gestordeentrega/Gestordeentrega.Application/Contract/IOrderService.cs
+@@ -6,6 +6,7 @@ namespace Gestordeentrega.Application.Contract;
+ public interface IOrderService
+ {
+     Task<List<OrderDto>> GetAllAsync();
++    Task<List<OrderDto>> GetAllAsync(string status);
+     Task<OrderDto?> GetByIdAsync(int id);
+     Task<OrderDto> CreateAsync(OrderCreateDto dto);
+     Task<bool> UpdateAsync(int id, OrderUpdateDto dto);
+diff --git a/Gestordeentrega/Gestordeentrega.Application/Service/OrderService.cs b/Gestordeentrega/Gestordeentrega.Application/Service/OrderService.cs
+index d05ef5c..72641fe 100644
+--- a/Gestordeentrega/Gestordeentrega.Application/Service/OrderService.cs
++++ b/Gestordeentrega/Gestordeentrega.Application/Service/OrderService.cs
+@@ -15,6 +15,9 @@ public class OrderService(IOrderRepository orderRepository, ICustomerRepository
+     public async Task<List<OrderDto>> GetAllAsync() =>
+         (await orderRepository.GetAllAsync()).Select(Map).ToList();
+ 
++    public async Task<List<OrderDto>> GetAllAsync(string status) =>
++        (await orderRepository.GetAllAsync(status)).Select(Map).ToList();
++
+     public async Task<OrderDto?> GetByIdAsync(int id) =>
+         await orderRepository.GetByIdAsync(id) is { } e ? Map(e) : null;
+ 
+diff --git a/Gestordeentrega/Gestordeentrega.Domain/Core/BaseEntity.cs b/Gestordeentrega/Gestordeentrega.Domain/Core/BaseEntity.cs
+index 0e17328..bead45a 100644
+--- a/Gestordeentrega/Gestordeentrega.Domain/Core/BaseEntity.cs
++++ b/Gestordeentrega/Gestordeentrega.Domain/Core/BaseEntity.cs
+@@ -4,4 +4,14 @@ public abstract class BaseEntity
+ {
+     public int Id { get; set; }
+     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
++
++    protected BaseEntity() { }
++
++    protected BaseEntity(int id)
++    {
++        Id = id;
++    }
++
++    // Método abstracto: cada entidad define cómo se describe a sí misma.
++    public abstract string Describe();
+ }
+\ No newline at end of file
+diff --git a/Gestordeentrega/Gestordeentrega.Domain/Entities/Customer.cs b/Gestordeentrega/Gestordeentrega.Domain/Entities/Customer.cs
+index 1924aae..b5692ab 100644
+--- a/Gestordeentrega/Gestordeentrega.Domain/Entities/Customer.cs
++++ b/Gestordeentrega/Gestordeentrega.Domain/Entities/Customer.cs
+@@ -7,4 +7,15 @@ public class Customer : BaseEntity
+     public string Name { get; set; } = string.Empty;
+     public string Phone { get; set; } = string.Empty;
+     public string Email { get; set; } = string.Empty;
++
++    public Customer() { }
++
++    public Customer(string name, string phone, string email)
++    {
++        Name = name;
++        Phone = phone;
++        Email = email;
++    }
++
++    public override string Describe() => $"Cliente #{Id}: {Name} ({Phone}, {Email})";
+ }
+\ No newline at end of file
+diff --git a/Gestordeentrega/Gestordeentrega.Domain/Entities/Delivery.cs b/Gestordeentrega/Gestordeentrega.Domain/Entities/Delivery.cs
+index a78a6dd..b52ba8a 100644
+--- a/Gestordeentrega/Gestordeentrega.Domain/Entities/Delivery.cs
++++ b/Gestordeentrega/Gestordeentrega.Domain/Entities/Delivery.cs
+@@ -8,4 +8,16 @@ public class Delivery : BaseEntity
+     public DateTime DeliveryDate { get; set; }
+     public int OrderId { get; set; }
+     public int DeliveryDriverId { get; set; }
++
++    public Delivery() { }
++
++    public Delivery(string address, DateTime deliveryDate, int orderId, int deliveryDriverId)
++    {
++        Address = address;
++        DeliveryDate = deliveryDate;
++        OrderId = orderId;
++        DeliveryDriverId = deliveryDriverId;
++    }
++
++    public override string Describe() => $"Entrega #{Id}: {Address} ({DeliveryDate:yyyy-MM-dd})";
+ }
+\ No newline at end of file
+diff --git a/Gestordeentrega/Gestordeentrega.Domain/Entities/DeliveryDriver.cs b/Gestordeentrega/Gestordeentrega.Domain/Entities/DeliveryDriver.cs
+index 3557923..ddfc309 100644
+--- a/Gestordeentrega/Gestordeentrega.Domain/Entities/DeliveryDriver.cs
++++ b/Gestordeentrega/Gestordeentrega.Domain/Entities/DeliveryDriver.cs
+@@ -6,4 +6,14 @@ public class DeliveryDriver : BaseEntity
+ {
+     public string Name { get; set; } = string.Empty;
+     public string Phone { get; set; } = string.Empty;
++
++    public DeliveryDriver() { }
++
++    public DeliveryDriver(string name, string phone)
++    {
++        Name = name;
++        Phone = phone;
++    }
++
++    public override string Describe() => $"Repartidor #{Id}: {Name} ({Phone})";
+ }
+\ No newline at end of file
+diff --git a/Gestordeentrega/Gestordeentrega.Domain/Entities/Order.cs b/Gestordeentrega/Gestordeentrega.Domain/Entities/Order.cs
+index a89ab58..728c72d 100644
+--- a/Gestordeentrega/Gestordeentrega.Domain/Entities/Order.cs
++++ b/Gestordeentrega/Gestordeentrega.Domain/Entities/Order.cs
+@@ -8,4 +8,16 @@ public class Order : BaseEntity
+     public string Status { get; set; } = string.Empty;
+     public DateTime OrderDate { get; set; }
+     public int CustomerId { get; set; }
++
++    public Order() { }
++
++    public Order(string product, string status, DateTime orderDate, int customerId)
++    {
++        Product = product;
++        Status = status;
++        OrderDate = orderDate;
++        CustomerId = customerId;
++    }
++
++    public override string Describe() => $"Pedido #{Id}: {Product} - {Status} ({OrderDate:yyyy-MM-dd})";
+ }
+\ No newline at end of file
+diff --git a/Gestordeentrega/Gestordeentrega.Infrastructure/Interfaces/IOrderRepository.cs b/Gestordeentrega/Gestordeentrega.Infrastructure/Interfaces/IOrderRepository.cs
+index 55418f6..c87b328 100644
+--- a/Gestordeentrega/Gestordeentrega.Infrastructure/Interfaces/IOrderRepository.cs
++++ b/Gestordeentrega/Gestordeentrega.Infrastructure/Interfaces/IOrderRepository.cs
+@@ -6,6 +6,8 @@ namespace Gestordeentrega.Infrastructure.Interfaces;
+ 
+ public interface IOrderRepository : IBaseRepository<Order>
+ {
++    // Sobrecarga: GetAllAsync() viene de la base; esta filtra por estado.
++    Task<List<Order>> GetAllAsync(string status);
+     Task<List<OrderModel>> GetOrdersAsync();
+     Task<OrderModel> CreateOrderAsync(OrderModel model);
+ }
+\ No newline at end of file
+diff --git a/Gestordeentrega/Gestordeentrega.Infrastructure/Repositories/OrderRepository.cs b/Gestordeentrega/Gestordeentrega.Infrastructure/Repositories/OrderRepository.cs
+index a3d083c..5939ffd 100644
+--- a/Gestordeentrega/Gestordeentrega.Infrastructure/Repositories/OrderRepository.cs
++++ b/Gestordeentrega/Gestordeentrega.Infrastructure/Repositories/OrderRepository.cs
+@@ -4,6 +4,7 @@ using Gestordeentrega.Infrastructure.Core;
+ using Gestordeentrega.Infrastructure.Exceptions;
+ using Gestordeentrega.Infrastructure.Interfaces;
+ using Gestordeentrega.Infrastructure.Models;
++using Microsoft.EntityFrameworkCore;
+ 
+ namespace Gestordeentrega.Infrastructure.Repositories;
+ 
+@@ -11,6 +12,9 @@ public class OrderRepository : BaseRepository<Order>, IOrderRepository
+ {
+     public OrderRepository(GestorContext context) : base(context) { }
+ 
++    public async Task<List<Order>> GetAllAsync(string status) =>
++        await _context.Set<Order>().AsNoTracking().Where(o => o.Status == status).ToListAsync();
++
+     public async Task<List<OrderModel>> GetOrdersAsync()
+     {
+         var orders = await GetAllAsync();
+diff --git a/Gestordeentrega/Gestordeentrega.api/Controllers/OrdersController.cs b/Gestordeentrega/Gestordeentrega.api/Controllers/OrdersController.cs
+index 2dca18d..2ce8779 100644
+--- a/Gestordeentrega/Gestordeentrega.api/Controllers/OrdersController.cs
++++ b/Gestordeentrega/Gestordeentrega.api/Controllers/OrdersController.cs
+@@ -9,7 +9,10 @@ namespace Gestordeentrega.api.Controllers;
+ public class OrdersController(IOrderService service) : ControllerBase
+ {
+     [HttpGet]
+-    public async Task<IActionResult> Get() => Ok(await service.GetAllAsync());
++    public async Task<IActionResult> Get([FromQuery] string? status) =>
++        Ok(string.IsNullOrWhiteSpace(status)
++            ? await service.GetAllAsync()
++            : await service.GetAllAsync(status));
+ 
+     [HttpGet("{id}")]
+     public async Task<IActionResult> GetById(int id) =>

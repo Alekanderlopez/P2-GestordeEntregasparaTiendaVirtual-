@@ -15,6 +15,9 @@ public class OrderService(IOrderRepository orderRepository, ICustomerRepository 
     public async Task<List<OrderDto>> GetAllAsync() =>
         (await orderRepository.GetAllAsync()).Select(Map).ToList();
 
+    public async Task<List<OrderDto>> GetAllAsync(string status) =>
+        (await orderRepository.GetAllAsync(status)).Select(Map).ToList();
+
     public async Task<OrderDto?> GetByIdAsync(int id) =>
         await orderRepository.GetByIdAsync(id) is { } e ? Map(e) : null;
 

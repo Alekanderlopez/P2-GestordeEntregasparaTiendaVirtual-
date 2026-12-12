@@ -4,12 +4,16 @@ using Gestordeentrega.Infrastructure.Core;
 using Gestordeentrega.Infrastructure.Exceptions;
 using Gestordeentrega.Infrastructure.Interfaces;
 using Gestordeentrega.Infrastructure.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace Gestordeentrega.Infrastructure.Repositories;
 
 public class OrderRepository : BaseRepository<Order>, IOrderRepository
 {
     public OrderRepository(GestorContext context) : base(context) { }
+
+    public async Task<List<Order>> GetAllAsync(string status) =>
+        await _context.Set<Order>().AsNoTracking().Where(o => o.Status == status).ToListAsync();
 
     public async Task<List<OrderModel>> GetOrdersAsync()
     {
