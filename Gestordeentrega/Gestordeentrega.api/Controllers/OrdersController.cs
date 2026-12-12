@@ -9,7 +9,10 @@ namespace Gestordeentrega.api.Controllers;
 public class OrdersController(IOrderService service) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> Get() => Ok(await service.GetAllAsync());
+    public async Task<IActionResult> Get([FromQuery] string? status) =>
+        Ok(string.IsNullOrWhiteSpace(status)
+            ? await service.GetAllAsync()
+            : await service.GetAllAsync(status));
 
     [HttpGet("{id}")]
     public async Task<IActionResult> GetById(int id) =>
