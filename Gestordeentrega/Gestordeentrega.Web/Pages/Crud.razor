@@ -1,0 +1,121 @@
+@page "/"
+@page "/{Seccion}"
+@inject HttpClient Http
+
+<div class="container py-3">
+    <h1>Gestor de Entregas</h1>
+    <nav class="nav nav-pills mb-3">
+        @foreach (var s in Secciones)
+        {
+            <NavLink class="nav-link" href="@s.Key">@s.Value.Titulo</NavLink>
+        }
+    </nav>
+    @if (error != "") { <div class="alert alert-danger">@error</div> }
+
+    <div class="row g-2 mb-3">
+        @foreach (var c in Campos)
+        {
+            <label class="col-md-3">@c
+                <input class="form-control" type="@Tipo(c)" @bind="form[c]" />
+            </label>
+        }
+        <div>
+            <button class="btn btn-primary" @onclick="Guardar">@(editId is null ? "Agregar" : "Guardar cambios")</button>
+            <button class="btn btn-secondary" @onclick="Limpiar">Cancelar</button>
+        </div>
+    </div>
+
+    <table class="table table-striped">
+        <thead><tr><th>Id</th>@foreach (var c in Campos) { <th>@c</th> }<th></th></tr></thead>
+        <tbody>
+            @foreach (var fila in filas)
+            {
+                <tr>
+                    <td>@fila["id"]</td>
+                    @foreach (var c in Campos) { <td>@fila[Json(c)]</td> }
+                    <td>
+                        <button class="btn btn-sm btn-warning" @onclick="() => Editar(fila)">Editar</button>
+                        <button class="btn btn-sm btn-danger" @onclick="() => Eliminar(fila)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter] public string? Seccion { get; set; }
+
+    static readonly Dictionary<string, (string Titulo, string[] Campos)> Secciones = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Customers"] = ("Clientes", ["Name", "Phone", "Email"]),
+        ["DeliveryDrivers"] = ("Repartidores", ["Name", "Phone"]),
+        ["Orders"] = ("Pedidos", ["Product", "Status", "OrderDate", "CustomerId"]),
+        ["Deliveries"] = ("Entregas", ["Address", "DeliveryDate", "OrderId", "DeliveryDriverId"])
+    };
+
+    string Ruta => Seccion is not null && Secciones.ContainsKey(Seccion) ? Seccion : "Customers";
+    string[] Campos => Secciones[Ruta].Campos;
+    Dictionary<string, string> form = new();
+    List<JsonObject> filas = new();
+    int? editId;
+    string error = "";
+
+    static string Json(string c) => char.ToLower(c[0]) + c[1..];
+    static string Tipo(string c) => c.EndsWith("Id") ? "number" : c.EndsWith("Date") ? "date" : "text";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        filas = new();
+        Limpiar();
+        await Intentar(Cargar);
+    }
+
+    async Task Cargar() => filas = await Http.GetFromJsonAsync<List<JsonObject>>(Ruta) ?? new();
+
+    void Limpiar()
+    {
+        editId = null;
+        error = "";
+        form = Campos.ToDictionary(c => c, _ => "");
+    }
+
+    void Editar(JsonObject fila)
+    {
+        editId = (int)fila["id"]!;
+        form = Campos.ToDictionary(c => c, c =>
+        {
+            var v = fila[Json(c)]?.ToString() ?? "";
+            return Tipo(c) == "date" && v.Length >= 10 ? v[..10] : v;
+        });
+    }
+
+    Task Guardar() => Intentar(async () =>
+    {
+        var body = new JsonObject();
+        foreach (var c in Campos)
+        {
+            if (Tipo(c) != "text" && form[c] == "") throw new Exception($"Completa el campo {c}.");
+            body[Json(c)] = Tipo(c) == "number" ? JsonValue.Create(int.Parse(form[c])) : JsonValue.Create(form[c]);
+        }
+        var res = editId is null
+            ? await Http.PostAsJsonAsync(Ruta, body)
+            : await Http.PutAsJsonAsync($"{Ruta}/{editId}", body);
+        if (!res.IsSuccessStatusCode) throw new Exception(await res.Content.ReadAsStringAsync());
+        Limpiar();
+        await Cargar();
+    });
+
+    Task Eliminar(JsonObject fila) => Intentar(async () =>
+    {
+        (await Http.DeleteAsync($"{Ruta}/{fila["id"]}")).EnsureSuccessStatusCode();
+        await Cargar();
+    });
+
+    async Task Intentar(Func<Task> accion)
+    {
+        error = "";
+        try { await accion(); }
+        catch (Exception ex) { error = ex.Message; }
+    }
+}

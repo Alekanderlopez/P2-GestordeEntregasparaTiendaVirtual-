@@ -1,39 +1,32 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Gestordeentrega.Application.Contract;
+using Gestordeentrega.Application.Dtos.DeliveryDriver;
+using Microsoft.AspNetCore.Mvc;
 
-namespace Gestordeentrega.api.Controllers
+namespace Gestordeentrega.api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class DeliveryDriversController(IDeliveryDriverService service) : ControllerBase
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    public class DeliveryDriversController : ControllerBase
+    [HttpGet]
+    public async Task<IActionResult> Get() => Ok(await service.GetAllAsync());
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> GetById(int id) =>
+        await service.GetByIdAsync(id) is { } dto ? Ok(dto) : NotFound();
+
+    [HttpPost]
+    public async Task<IActionResult> Create(DeliveryDriverCreateDto dto)
     {
-        [HttpGet]
-        public IActionResult Get()
-        {
-            return Ok("Delivery driver list");
-        }
-
-        [HttpGet("{id}")]
-        public IActionResult GetById(int id)
-        {
-            return Ok($"Delivery driver {id}");
-        }
-
-        [HttpPost]
-        public IActionResult Create()
-        {
-            return Ok("Delivery driver created");
-        }
-
-        [HttpPut("{id}")]
-        public IActionResult Update(int id)
-        {
-            return Ok($"Delivery driver {id} updated");
-        }
-
-        [HttpDelete("{id}")]
-        public IActionResult Delete(int id)
-        {
-            return Ok($"Delivery driver {id} deleted");
-        }
+        var created = await service.CreateAsync(dto);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
+
+    [HttpPut("{id}")]
+    public async Task<IActionResult> Update(int id, DeliveryDriverUpdateDto dto) =>
+        await service.UpdateAsync(id, dto) ? NoContent() : NotFound();
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(int id) =>
+        await service.DeleteAsync(id) ? NoContent() : NotFound();
 }

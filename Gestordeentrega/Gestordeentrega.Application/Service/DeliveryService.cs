@@ -1,36 +1,59 @@
-﻿using Gestordeentrega.Application.Contract;
-using Gestordeentrega.Application.Dtos;
+using Gestordeentrega.Application.Contract;
 using Gestordeentrega.Application.Dtos.Delivery;
+using Gestordeentrega.Domain.Entities;
+using Gestordeentrega.Infrastructure.Interfaces;
 
 namespace Gestordeentrega.Application.Service;
 
-public class DeliveryService : IDeliveryService
+public class DeliveryService(IDeliveryRepository deliveryRepository, IOrderRepository orderRepository, IDeliveryDriverRepository deliveryDriverRepository) : IDeliveryService
 {
-    public Task<List<DeliveryDto>> GetAllAsync()
+    private static DeliveryDto Map(Delivery e) => new()
     {
-        throw new NotImplementedException();
+        Id = e.Id, Address = e.Address, DeliveryDate = e.DeliveryDate, OrderId = e.OrderId, DeliveryDriverId = e.DeliveryDriverId
+    };
+
+    public async Task<List<DeliveryDto>> GetAllAsync() =>
+        (await deliveryRepository.GetAllAsync()).Select(Map).ToList();
+
+    public async Task<DeliveryDto?> GetByIdAsync(int id) =>
+        await deliveryRepository.GetByIdAsync(id) is { } e ? Map(e) : null;
+
+    public async Task<DeliveryDto> CreateAsync(DeliveryCreateDto d)
+    {
+        await Validate(new DeliveryUpdateDto { Address = d.Address, DeliveryDate = d.DeliveryDate, OrderId = d.OrderId, DeliveryDriverId = d.DeliveryDriverId });
+        var e = new Delivery();
+        e.Address = d.Address;
+        e.DeliveryDate = d.DeliveryDate;
+        e.OrderId = d.OrderId;
+        e.DeliveryDriverId = d.DeliveryDriverId;
+        return Map(await deliveryRepository.AddAsync(e));
     }
 
-    public Task<DeliveryDto?> GetByIdAsync(int id)
+    public async Task<bool> UpdateAsync(int id, DeliveryUpdateDto d)
     {
-        throw new NotImplementedException();
+        var e = await deliveryRepository.GetByIdAsync(id);
+        if (e is null) return false;
+        await Validate(d);
+        e.Address = d.Address;
+        e.DeliveryDate = d.DeliveryDate;
+        e.OrderId = d.OrderId;
+        e.DeliveryDriverId = d.DeliveryDriverId;
+        await deliveryRepository.UpdateAsync(e);
+        return true;
     }
 
-    public Task<DeliveryDto> CreateAsync(DeliveryCreateDto dto)
+    public async Task<bool> DeleteAsync(int id)
     {
-        if (string.IsNullOrWhiteSpace(dto.Address))
-            throw new Exception("La dirección es obligatoria.");
-
-        throw new NotImplementedException();
+        if (await deliveryRepository.GetByIdAsync(id) is null) return false;
+        await deliveryRepository.DeleteAsync(id);
+        return true;
     }
 
-    public Task<bool> UpdateAsync(int id, DeliveryUpdateDto dto)
+    private async Task Validate(DeliveryUpdateDto d)
     {
-        throw new NotImplementedException();
-    }
-
-    public Task<bool> DeleteAsync(int id)
-    {
-        throw new NotImplementedException();
+        if (string.IsNullOrWhiteSpace(d.Address)) throw new ArgumentException("El campo Address es obligatorio.");
+        if (await orderRepository.GetByIdAsync(d.OrderId) is null) throw new ArgumentException("No existe Order con Id " + d.OrderId);
+        if (await deliveryDriverRepository.GetByIdAsync(d.DeliveryDriverId) is null) throw new ArgumentException("No existe DeliveryDriver con Id " + d.DeliveryDriverId);
+        await Task.CompletedTask;
     }
 }
