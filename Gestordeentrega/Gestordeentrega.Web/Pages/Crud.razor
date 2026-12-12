@@ -2,101 +2,162 @@
 @page "/{Seccion}"
 @inject HttpClient Http
 
-<div class="container py-3">
-    <h1>Gestor de Entregas</h1>
-    <nav class="nav nav-pills mb-3">
-        @foreach (var s in Secciones)
+<div class="layout">
+    <aside class="menu">
+        <h2>📦 Gestor de Entregas</h2>
+        @foreach (var (clave, s) in Secciones)
         {
-            <NavLink class="nav-link" href="@s.Key">@s.Value.Titulo</NavLink>
+            <a href="@clave" class="@Activo(clave)">@s.Titulo</a>
         }
-    </nav>
-    @if (error != "") { <div class="alert alert-danger">@error</div> }
-
-    <div class="row g-2 mb-3">
-        @foreach (var c in Campos)
-        {
-            <label class="col-md-3">@c
-                <input class="form-control" type="@Tipo(c)" @bind="form[c]" />
-            </label>
-        }
-        <div>
-            <button class="btn btn-primary" @onclick="Guardar">@(editId is null ? "Agregar" : "Guardar cambios")</button>
-            <button class="btn btn-secondary" @onclick="Limpiar">Cancelar</button>
-        </div>
-    </div>
-
-    <table class="table table-striped">
-        <thead><tr><th>Id</th>@foreach (var c in Campos) { <th>@c</th> }<th></th></tr></thead>
-        <tbody>
-            @foreach (var fila in filas)
+    </aside>
+    <main>
+        <div class="row">
+            @foreach (var (clave, s) in Secciones)
             {
-                <tr>
-                    <td>@fila["id"]</td>
-                    @foreach (var c in Campos) { <td>@fila[Json(c)]</td> }
-                    <td>
-                        <button class="btn btn-sm btn-warning" @onclick="() => Editar(fila)">Editar</button>
-                        <button class="btn btn-sm btn-danger" @onclick="() => Eliminar(fila)">Eliminar</button>
-                    </td>
-                </tr>
+                <div class="col-6 col-lg-3">
+                    <div class="tarjeta">@s.Titulo<div class="total">@Lista(clave).Count</div></div>
+                </div>
             }
-        </tbody>
-    </table>
+        </div>
+
+        @if (error != "") { <div class="alert alert-danger">@error</div> }
+        @if (exito != "") { <div class="alert alert-success">@exito</div> }
+
+        <div class="tarjeta">
+            <h5>@(editId is null ? "Nuevo registro" : $"Editando #{editId}") · @Actual.Titulo</h5>
+            <div class="row g-3">
+                @foreach (var c in Actual.Campos)
+                {
+                    <label class="col-md-6">@c.Etiqueta
+                        @if (c.Origen != "")
+                        {
+                            <select class="form-select" @bind="form[c.Prop]">
+                                <option value="">Selecciona...</option>
+                                @foreach (var o in Lista(c.Origen))
+                                {
+                                    <option value="@o["id"]!.ToString()">@Nombre(o)</option>
+                                }
+                            </select>
+                        }
+                        else if (c.Tipo == "estado")
+                        {
+                            <select class="form-select" @bind="form[c.Prop]">
+                                <option value="">Selecciona...</option>
+                                <option>Pendiente</option>
+                                <option>En camino</option>
+                                <option>Entregado</option>
+                            </select>
+                        }
+                        else
+                        {
+                            <input class="form-control" type="@c.Tipo" @bind="form[c.Prop]" />
+                        }
+                    </label>
+                }
+            </div>
+            <div class="mt-3">
+                <button class="btn btn-primary" @onclick="Guardar">@(editId is null ? "Agregar" : "Guardar cambios")</button>
+                <button class="btn btn-light" @onclick="Limpiar">Cancelar</button>
+            </div>
+        </div>
+
+        <div class="tarjeta table-responsive">
+            <input class="form-control mb-3" placeholder="🔍 Buscar..." @bind="buscar" @bind:event="oninput" />
+            <table class="table table-hover align-middle">
+                <thead>
+                    <tr><th>Id</th>@foreach (var c in Actual.Campos) { <th>@c.Etiqueta</th> }<th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var fila in Filtradas)
+                    {
+                        var id = (int)fila["id"]!;
+                        <tr>
+                            <td>@id</td>
+                            @foreach (var c in Actual.Campos) { <td>@Texto(fila, c)</td> }
+                            <td class="text-end text-nowrap">
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => Editar(fila)">Editar</button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => Eliminar(id)">@(porBorrar == id ? "¿Seguro?" : "Eliminar")</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (!Filtradas.Any()) { <p class="text-center text-muted">No hay registros.</p> }
+        </div>
+    </main>
 </div>
 
 @code {
     [Parameter] public string? Seccion { get; set; }
 
-    static readonly Dictionary<string, (string Titulo, string[] Campos)> Secciones = new(StringComparer.OrdinalIgnoreCase)
+    record Campo(string Prop, string Etiqueta, string Tipo = "text", string Origen = "");
+
+    static readonly Dictionary<string, (string Titulo, Campo[] Campos)> Secciones = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Customers"] = ("Clientes", ["Name", "Phone", "Email"]),
-        ["DeliveryDrivers"] = ("Repartidores", ["Name", "Phone"]),
-        ["Orders"] = ("Pedidos", ["Product", "Status", "OrderDate", "CustomerId"]),
-        ["Deliveries"] = ("Entregas", ["Address", "DeliveryDate", "OrderId", "DeliveryDriverId"])
+        ["Customers"] = ("Clientes", [new("name", "Nombre"), new("phone", "Teléfono", "tel"), new("email", "Correo", "email")]),
+        ["DeliveryDrivers"] = ("Repartidores", [new("name", "Nombre"), new("phone", "Teléfono", "tel")]),
+        ["Orders"] = ("Pedidos", [new("product", "Producto"), new("status", "Estado", "estado"), new("orderDate", "Fecha", "date"), new("customerId", "Cliente", "number", "Customers")]),
+        ["Deliveries"] = ("Entregas", [new("address", "Dirección"), new("deliveryDate", "Fecha de entrega", "date"), new("orderId", "Pedido", "number", "Orders"), new("deliveryDriverId", "Repartidor", "number", "DeliveryDrivers")])
     };
 
     string Ruta => Seccion is not null && Secciones.ContainsKey(Seccion) ? Seccion : "Customers";
-    string[] Campos => Secciones[Ruta].Campos;
+    (string Titulo, Campo[] Campos) Actual => Secciones[Ruta];
+    Dictionary<string, List<JsonObject>> datos = new(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, string> form = new();
-    List<JsonObject> filas = new();
-    int? editId;
-    string error = "";
+    int? editId, porBorrar;
+    string error = "", exito = "", buscar = "";
 
-    static string Json(string c) => char.ToLower(c[0]) + c[1..];
-    static string Tipo(string c) => c.EndsWith("Id") ? "number" : c.EndsWith("Date") ? "date" : "text";
+    List<JsonObject> Lista(string clave) => datos.GetValueOrDefault(clave) ?? [];
+    IEnumerable<JsonObject> Filtradas => Lista(Ruta).Where(f => buscar == "" ||
+        Actual.Campos.Any(c => Texto(f, c).Contains(buscar, StringComparison.OrdinalIgnoreCase)));
+    string Activo(string clave) => clave.Equals(Ruta, StringComparison.OrdinalIgnoreCase) ? "activo" : "";
+
+    static string Nombre(JsonObject o) => o["name"]?.ToString() ?? $"#{o["id"]} {o["product"]}";
+
+    string Texto(JsonObject fila, Campo c)
+    {
+        var v = fila[c.Prop]?.ToString() ?? "";
+        if (c.Tipo == "date" && v.Length >= 10) return v[..10];
+        if (c.Origen == "") return v;
+        var o = Lista(c.Origen).FirstOrDefault(x => x["id"]!.ToString() == v);
+        return o is null ? $"#{v}" : Nombre(o);
+    }
 
     protected override async Task OnParametersSetAsync()
     {
-        filas = new();
+        buscar = "";
         Limpiar();
         await Intentar(Cargar);
     }
 
-    async Task Cargar() => filas = await Http.GetFromJsonAsync<List<JsonObject>>(Ruta) ?? new();
+    async Task Cargar()
+    {
+        foreach (var clave in Secciones.Keys)
+            datos[clave] = await Http.GetFromJsonAsync<List<JsonObject>>(clave) ?? [];
+    }
 
     void Limpiar()
     {
-        editId = null;
-        error = "";
-        form = Campos.ToDictionary(c => c, _ => "");
+        editId = porBorrar = null;
+        error = exito = "";
+        form = Actual.Campos.ToDictionary(c => c.Prop, _ => "");
     }
 
     void Editar(JsonObject fila)
     {
+        Limpiar();
         editId = (int)fila["id"]!;
-        form = Campos.ToDictionary(c => c, c =>
-        {
-            var v = fila[Json(c)]?.ToString() ?? "";
-            return Tipo(c) == "date" && v.Length >= 10 ? v[..10] : v;
-        });
+        form = Actual.Campos.ToDictionary(c => c.Prop, c =>
+            c.Origen != "" ? fila[c.Prop]!.ToString() : Texto(fila, c));
     }
 
     Task Guardar() => Intentar(async () =>
     {
         var body = new JsonObject();
-        foreach (var c in Campos)
+        foreach (var c in Actual.Campos)
         {
-            if (Tipo(c) != "text" && form[c] == "") throw new Exception($"Completa el campo {c}.");
-            body[Json(c)] = Tipo(c) == "number" ? JsonValue.Create(int.Parse(form[c])) : JsonValue.Create(form[c]);
+            if (form[c.Prop] == "") throw new Exception($"Completa el campo {c.Etiqueta}.");
+            body[c.Prop] = c.Tipo == "number" ? JsonValue.Create(int.Parse(form[c.Prop])) : JsonValue.Create(form[c.Prop]);
         }
         var res = editId is null
             ? await Http.PostAsJsonAsync(Ruta, body)
@@ -104,17 +165,24 @@
         if (!res.IsSuccessStatusCode) throw new Exception(await res.Content.ReadAsStringAsync());
         Limpiar();
         await Cargar();
+        exito = "Guardado correctamente.";
     });
 
-    Task Eliminar(JsonObject fila) => Intentar(async () =>
+    async Task Eliminar(int id)
     {
-        (await Http.DeleteAsync($"{Ruta}/{fila["id"]}")).EnsureSuccessStatusCode();
-        await Cargar();
-    });
+        if (porBorrar != id) { porBorrar = id; return; }
+        await Intentar(async () =>
+        {
+            (await Http.DeleteAsync($"{Ruta}/{id}")).EnsureSuccessStatusCode();
+            Limpiar();
+            await Cargar();
+            exito = "Registro eliminado.";
+        });
+    }
 
     async Task Intentar(Func<Task> accion)
     {
-        error = "";
+        error = exito = "";
         try { await accion(); }
         catch (Exception ex) { error = ex.Message; }
     }
