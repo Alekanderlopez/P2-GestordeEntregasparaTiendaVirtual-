@@ -1,0 +1,11 @@
+body { background:#f4f6fb; font-family:'Segoe UI',system-ui,sans-serif; }
+.layout { display:flex; min-height:100vh; }
+.menu { width:230px; background:#111a35; padding:24px 14px; flex-shrink:0; }
+.menu h2 { color:#fff; font-size:1.2rem; margin:0 10px 24px; }
+.menu a { display:block; color:#aeb8d6; padding:10px 14px; border-radius:10px; text-decoration:none; margin-bottom:4px; }
+.menu a:hover, .menu a.activo { background:#4f6bff; color:#fff; }
+main { flex:1; padding:28px; min-width:0; }
+.tarjeta { background:#fff; border-radius:14px; padding:20px; box-shadow:0 4px 18px rgba(20,30,70,.07); margin-bottom:20px; }
+.total { font-size:2rem; font-weight:700; color:#4f6bff; }
+.btn-primary { background:#4f6bff; border-color:#4f6bff; }
+@media (max-width:700px) { .layout { flex-direction:column; } .menu { width:auto; } }
